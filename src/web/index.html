@@ -57,9 +57,22 @@
     display: flex; align-items: center; justify-content: space-between;
     max-width: 1560px; margin: 0 auto; padding: 14px 22px 0;
   }
+  #lv {
+    background: var(--panel2); border: 1px solid var(--edge); border-radius: 8px;
+    color: var(--text); padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  #pager {
+    position: fixed; right: 18px; bottom: 18px; z-index: 50;
+    display: flex; align-items: center; gap: 10px;
+    background: rgba(22,26,35,.96); border: 1px solid var(--edge);
+    border-radius: 12px; padding: 8px 12px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45);
+  }
+  #pager button { padding: 7px 12px; }
+  #pager #pageinfo { min-width: 130px; text-align: center; }
   #pageinfo { color: var(--dim); font-size: 13px; }
   #grid {
-    max-width: 1560px; margin: 0 auto; padding: 14px 22px 60px;
+    max-width: 1560px; margin: 0 auto; padding: 14px 22px 96px;
     display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 16px;
   }
   .card {
@@ -111,6 +124,9 @@
   <div class="row">
     <div class="logo"><b>ksm</b>-loader <small>ksm.dev browser</small></div>
     <input id="search" type="search" placeholder="Search ksm.dev — title, artist, effector…  (empty = latest)">
+    <select id="lv" title="Show only songs with a chart of this level (filters the current page)">
+      <option value="">All levels</option>
+    </select>
     <div class="dirwrap">
       <span class="dot" id="dot"></span>
       <input id="songsdir" placeholder="K-Shoot MANIA songs folder…">
@@ -119,15 +135,13 @@
   </div>
 </header>
 
-<nav>
-  <div class="row">
-    <button id="prev">‹ Prev</button>
-    <span id="pageinfo">loading…</span>
-    <button id="next">Next ›</button>
-  </div>
-</nav>
 <div id="err"></div>
 <main id="grid"></main>
+<div id="pager">
+  <button id="prev">‹ Prev</button>
+  <span id="pageinfo">loading…</span>
+  <button id="next">Next ›</button>
+</div>
 
 <script>
 "use strict";
@@ -136,6 +150,7 @@ const grid = $("grid"), searchEl = $("search"), pageinfo = $("pageinfo");
 const songsdirEl = $("songsdir"), dot = $("dot");
 
 let page = 1, lastPage = 1, total = 0, query = "", debounce = null;
+let level = 0, lastData = null; // level filter (0 = all), last server response
 let installed = new Set();      // ksm.dev song ids present in the songs folder
 const jobs = {};                // job id -> {song_id, status, message}
 const cardState = {};           // song id -> "idle"|"busy"|"done"|"error"
@@ -182,7 +197,7 @@ function load() {
   const q = query ? "&q=" + encodeURIComponent(query) : "";
   fetch(`/api/search?page=${page}${q}`)
     .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-    .then(data => { render(data); })
+    .then(data => { lastData = data; render(data); })
     .catch(e => { $("err").style.display = "block"; $("err").textContent = "Search failed: " + e.message; grid.innerHTML = ""; });
 }
 searchEl.addEventListener("input", () => {
@@ -195,18 +210,41 @@ $("next").onclick = () => { if (page < lastPage) { page++; load(); window.scroll
 
 // ---------- rendering ----------
 function render(data) {
-  const songs = data.data || [];
+  const all = data.data || [];
   const meta = data.meta || {};
-  total = meta.total || songs.length;
+  total = meta.total || all.length;
   lastPage = Math.max(1, meta.last_page || 1);
+  const songs = level > 0
+    ? all.filter(s => (s.charts || []).some(c => c.level === level))
+    : all;
   pageinfo.textContent = `page ${Math.min(page, lastPage)} / ${lastPage} — ${total} songs`;
+  if (level > 0) pageinfo.textContent += ` · Lv ${level}: ${songs.length}/${all.length} here`;
+  $("prev").disabled = page <= 1;
+  $("next").disabled = page >= lastPage;
   grid.innerHTML = "";
-  if (!songs.length) { grid.innerHTML = `<div id="empty">No songs found.</div>`; return; }
+  if (!songs.length) {
+    grid.innerHTML = `<div id="empty">${level > 0
+      ? `No Lv ${level} charts on this page — try another page or clear the level filter.`
+      : "No songs found."}</div>`;
+    return;
+  }
   for (const s of songs) {
     grid.appendChild(card(s));
   }
   renderStates();
 }
+
+// level filter dropdown
+const lvEl = $("lv");
+for (let i = 1; i <= 20; i++) {
+  const o = document.createElement("option");
+  o.value = String(i); o.textContent = "Lv " + i;
+  lvEl.appendChild(o);
+}
+lvEl.addEventListener("change", () => {
+  level = parseInt(lvEl.value, 10) || 0;
+  if (lastData) render(lastData);
+});
 
 function card(s) {
   const id = s.id;

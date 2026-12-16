@@ -1,6 +1,6 @@
 [package]
 name = "ksm-loader"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
 description = "K-Shoot MANIA / USC chart loader - parses .ksh (v1 + v2 spec) charts and converts them to JSON. Chart loading logic ported from Drewol/unnamed-sdvx-clone (Beatmap/KSH loader), extended with the official ksm-chart-format v2 spec."
 
