@@ -1,0 +1,3 @@
+# Statically link the CRT so the produced .exe is fully standalone (no VC++ redistributable needed).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

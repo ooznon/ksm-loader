@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ksm-loader — ksm.dev browser</title>
+<style>
+  :root {
+    --bg: #0d0f14;
+    --panel: #161a23;
+    --panel2: #1d2330;
+    --edge: #2a3245;
+    --text: #e8ecf4;
+    --dim: #8b94a7;
+    --accent: #7ee0ff;
+    --accent2: #c792ff;
+    --good: #7ee787;
+    --bad: #ff7b72;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif; font-size: 14px;
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: linear-gradient(180deg, var(--panel), rgba(22,26,35,.94));
+    border-bottom: 1px solid var(--edge);
+    padding: 14px 22px 12px;
+  }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .logo { font-size: 18px; font-weight: 700; letter-spacing: .5px; white-space: nowrap; }
+  .logo b { color: var(--accent); }
+  .logo small { color: var(--dim); font-weight: 400; margin-left: 8px; }
+  #search {
+    flex: 1 1 260px; min-width: 200px;
+    background: var(--panel2); border: 1px solid var(--edge); border-radius: 8px;
+    color: var(--text); padding: 9px 14px; font-size: 14px; outline: none;
+  }
+  #search:focus { border-color: var(--accent); }
+  .dirwrap { display: flex; align-items: center; gap: 8px; flex: 2 1 340px; min-width: 260px; }
+  #songsdir {
+    flex: 1; background: var(--panel2); border: 1px solid var(--edge); border-radius: 8px;
+    color: var(--dim); padding: 8px 12px; font-size: 12.5px; outline: none;
+    font-family: Consolas, monospace;
+  }
+  #songsdir.ok { color: var(--text); border-color: #2f4a38; }
+  button {
+    background: var(--panel2); color: var(--text); border: 1px solid var(--edge);
+    border-radius: 8px; padding: 8px 14px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); }
+  button:disabled { opacity: .45; cursor: default; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--bad); display: inline-block; }
+  .dot.on { background: var(--good); box-shadow: 0 0 6px var(--good); }
+  nav {
+    display: flex; align-items: center; justify-content: space-between;
+    max-width: 1560px; margin: 0 auto; padding: 14px 22px 0;
+  }
+  #pageinfo { color: var(--dim); font-size: 13px; }
+  #grid {
+    max-width: 1560px; margin: 0 auto; padding: 14px 22px 60px;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 16px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--edge); border-radius: 12px;
+    overflow: hidden; display: flex; flex-direction: column;
+    transition: border-color .15s, transform .15s;
+  }
+  .card.playing { border-color: var(--accent); box-shadow: 0 0 14px rgba(126,224,255,.25); }
+  .jacket { position: relative; aspect-ratio: 1; background: #0a0c10; cursor: pointer; }
+  .jacket img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .jacket .play {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: rgba(8,10,14,.45); opacity: 0; transition: opacity .15s;
+  }
+  .jacket:hover .play { opacity: 1; }
+  .jacket .play span {
+    font-size: 42px; color: #fff; text-shadow: 0 2px 10px #000;
+    background: rgba(20,24,33,.75); border-radius: 50%;
+    width: 68px; height: 68px; display: flex; align-items: center; justify-content: center;
+    border: 2px solid rgba(255,255,255,.65);
+  }
+  .card.playing .jacket .play { opacity: 1; }
+  .card.playing .jacket .play span { border-color: var(--accent); }
+  .eq { position: absolute; left: 8px; bottom: 8px; display: none; gap: 3px; align-items: flex-end; height: 18px; }
+  .card.playing .eq { display: flex; }
+  .eq i { width: 4px; background: var(--accent); animation: eq 0.9s ease-in-out infinite; }
+  .eq i:nth-child(2) { animation-delay: .2s; } .eq i:nth-child(3) { animation-delay: .45s; }
+  @keyframes eq { 0%,100% { height: 5px; } 50% { height: 17px; } }
+  .cbody { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+  .title { font-weight: 600; font-size: 13.5px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .artist { color: var(--dim); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  .bdg { font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 5px; letter-spacing: .4px; }
+  .meta { color: var(--dim); font-size: 11.5px; margin-top: auto; }
+  .install { width: 100%; padding: 8px 0; border-radius: 8px; font-weight: 600; margin-top: 4px; }
+  .install.done { color: var(--good); border-color: #2f4a38; background: rgba(126,231,135,.08); }
+  .install.error { color: var(--bad); border-color: #5a2c2c; }
+  .install.busy { color: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .55; } }
+  #empty { grid-column: 1/-1; text-align: center; color: var(--dim); padding: 60px 0; font-size: 15px; }
+  #err {
+    display: none; max-width: 1560px; margin: 10px auto 0; padding: 10px 22px;
+    color: var(--bad); font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <div class="logo"><b>ksm</b>-loader <small>ksm.dev browser</small></div>
+    <input id="search" type="search" placeholder="Search ksm.dev — title, artist, effector…  (empty = latest)">
+    <div class="dirwrap">
+      <span class="dot" id="dot"></span>
+      <input id="songsdir" placeholder="K-Shoot MANIA songs folder…">
+      <button id="savedir">Save</button>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="row">
+    <button id="prev">‹ Prev</button>
+    <span id="pageinfo">loading…</span>
+    <button id="next">Next ›</button>
+  </div>
+</nav>
+<div id="err"></div>
+<main id="grid"></main>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const grid = $("grid"), searchEl = $("search"), pageinfo = $("pageinfo");
+const songsdirEl = $("songsdir"), dot = $("dot");
+
+let page = 1, lastPage = 1, total = 0, query = "", debounce = null;
+let installed = new Set();      // ksm.dev song ids present in the songs folder
+const jobs = {};                // job id -> {song_id, status, message}
+const cardState = {};           // song id -> "idle"|"busy"|"done"|"error"
+let audio = null, playingId = null;
+
+const DIFF = {
+  1: ["NOV", "#7ee787"], 2: ["ADV", "#ffa657"], 3: ["EXH", "#ff7b72"],
+  4: ["MXM", "#d2a8ff"], 5: ["INF", "#79c0ff"],
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
+  return j;
+}
+
+// ---------- songs folder config ----------
+async function loadConfig() {
+  try {
+    const c = await api("/api/config");
+    if (c.songs_dir) { songsdirEl.value = c.songs_dir; songsdirEl.classList.add("ok"); dot.classList.add("on"); }
+  } catch (e) { /* server just started */ }
+  try {
+    const i = await api("/api/installed");
+    installed = new Set(i.ids || []);
+  } catch (e) {}
+}
+$("savedir").onclick = async () => {
+  try {
+    await api("/api/config", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ songs_dir: songsdirEl.value.trim() }) });
+    songsdirEl.classList.add("ok"); dot.classList.add("on");
+    const i = await api("/api/installed");
+    installed = new Set(i.ids || []);
+    renderStates();
+  } catch (e) { alert("Could not save folder: " + e.message); }
+};
+
+// ---------- search / pagination ----------
+function load() {
+  const q = query ? "&q=" + encodeURIComponent(query) : "";
+  fetch(`/api/search?page=${page}${q}`)
+    .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+    .then(data => { render(data); })
+    .catch(e => { $("err").style.display = "block"; $("err").textContent = "Search failed: " + e.message; grid.innerHTML = ""; });
+}
+searchEl.addEventListener("input", () => {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => { query = searchEl.value.trim(); page = 1; load(); }, 400);
+});
+searchEl.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(debounce); query = searchEl.value.trim(); page = 1; load(); } });
+$("prev").onclick = () => { if (page > 1) { page--; load(); window.scrollTo(0, 0); } };
+$("next").onclick = () => { if (page < lastPage) { page++; load(); window.scrollTo(0, 0); } };
+
+// ---------- rendering ----------
+function render(data) {
+  const songs = data.data || [];
+  const meta = data.meta || {};
+  total = meta.total || songs.length;
+  lastPage = Math.max(1, meta.last_page || 1);
+  pageinfo.textContent = `page ${Math.min(page, lastPage)} / ${lastPage} — ${total} songs`;
+  grid.innerHTML = "";
+  if (!songs.length) { grid.innerHTML = `<div id="empty">No songs found.</div>`; return; }
+  for (const s of songs) {
+    grid.appendChild(card(s));
+  }
+  renderStates();
+}
+
+function card(s) {
+  const id = s.id;
+  const charts = (s.charts || [])
+    .filter(c => c.difficulty >= 1 && c.difficulty <= 5)
+    .sort((a, b) => a.difficulty - b.difficulty)
+    .map(c => {
+      const [name, color] = DIFF[c.difficulty] || ["?", "#888"];
+      return `<span class="bdg" style="color:${color};background:${color}22;border:1px solid ${color}55">${name} ${c.level ?? "?"}</span>`;
+    }).join("");
+  const el = document.createElement("div");
+  el.className = "card"; el.dataset.id = id;
+  el.innerHTML = `
+    <div class="jacket" title="click to preview">
+      <img loading="lazy" src="${esc(s.jacket_url || "")}" alt="">
+      <div class="play"><span>▶</span></div>
+      <div class="eq"><i></i><i></i><i></i></div>
+    </div>
+    <div class="cbody">
+      <div class="title" title="${esc(s.title)}">${esc(s.title)}</div>
+      <div class="artist">${esc(s.artist)}</div>
+      <div class="badges">${charts || '<span class="bdg" style="color:#666">no charts</span>'}</div>
+      <div class="meta">${esc(s.user?.name || "")} · ${esc((s.uploaded_at || "").slice(0, 10))} · ↓ ${s.downloads ?? 0}</div>
+      <button class="install"></button>
+    </div>`;
+  el.querySelector(".jacket").onclick = () => togglePreview(s, el);
+  el.querySelector(".install").onclick = () => install(s, el);
+  return el;
+}
+
+function renderStates() {
+  for (const el of grid.querySelectorAll(".card")) {
+    const id = el.dataset.id, btn = el.querySelector(".install");
+    // consider only the newest job for this song (so a successful retry clears an old error)
+    const latest = Object.entries(jobs)
+      .filter(([k, v]) => v.song_id === id && !k.startsWith("pending-"))
+      .sort((a, b) => (parseInt(b[0]) || 0) - (parseInt(a[0]) || 0))[0]?.[1];
+    const pending = jobs["pending-" + id]?.status === "running";
+    const running = pending || latest?.status === "running";
+    const failed  = !running && latest?.status === "error";
+    if (running)        { btn.className = "install busy"; btn.textContent = "Installing…"; btn.disabled = true; }
+    else if (failed)    { btn.className = "install error"; btn.textContent = "Error — retry"; btn.disabled = false;
+                          btn.title = latest.message || "install failed"; }
+    else if (installed.has(id)) { btn.className = "install done"; btn.textContent = "✔ Installed"; btn.disabled = true; }
+    else                { btn.className = "install"; btn.textContent = "⬇ Install to game"; btn.disabled = false; }
+  }
+}
+
+// ---------- install ----------
+async function install(s) {
+  try { await api(`/api/install?id=${encodeURIComponent(s.id)}`); }
+  catch (e) { alert("Install request failed: " + e.message); return; }
+  jobs["pending-" + s.id] = { song_id: s.id, status: "running" }; // optimistic placeholder
+  renderStates();
+  pollJobs();
+}
+
+let pollTimer = null;
+function pollJobs() {
+  clearTimeout(pollTimer);
+  pollTimer = setTimeout(async () => {
+    try {
+      const j = await api("/api/jobs");
+      const active = Object.values(j).some(v => v.status === "running");
+      let changed = false;
+      for (const [k, v] of Object.entries(j)) {
+        if (JSON.stringify(jobs[k]) !== JSON.stringify(v)) { jobs[k] = v; changed = true; }
+        delete jobs["pending-" + v.song_id]; // real job supersedes the optimistic placeholder
+        if (v.status === "done" && !installed.has(v.song_id)) { installed.add(v.song_id); changed = true; }
+      }
+      if (changed) renderStates();
+      if (active) pollJobs();
+    } catch (e) { /* server gone */ }
+  }, 1200);
+}
+
+// ---------- preview ----------
+function togglePreview(s, el) {
+  if (!s.preview_url) { el.querySelector(".title").textContent += " (no preview)"; return; }
+  if (playingId === s.id) { stopAudio(); return; }
+  stopAudio();
+  audio = new Audio(s.preview_url);
+  playingId = s.id;
+  audio.play().catch(() => {});
+  el.classList.add("playing");
+  el.querySelector(".play span").textContent = "⏸";
+  audio.onended = () => stopAudio();
+  audio.onerror = () => stopAudio();
+}
+function stopAudio() {
+  if (audio) { audio.pause(); audio = null; }
+  for (const el of grid.querySelectorAll(".card.playing")) {
+    el.classList.remove("playing");
+    el.querySelector(".play span").textContent = "▶";
+  }
+  playingId = null;
+}
+
+// ---------- boot ----------
+loadConfig().then(load);
+</script>
+</body>
+</html>

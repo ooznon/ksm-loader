@@ -1,0 +1,24 @@
+title=Test Song
+artist=Tester
+m=audio.ogg
+jacket=jacket.png
+bg=bg.png
+level=5
+difficulty=PSY
+t=120
+o=0.0
+filtertype=hpf1
+pfiltergain=48
+chokkakuvol=50
+--
+0000|00|00
+--
+1000|20|2j
+0000|00|1o
+0200|3o|--
+--
+2000|11|2j2j
+0000|00|0
+--
+4000|00|--
+--
