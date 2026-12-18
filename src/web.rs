@@ -266,20 +266,29 @@ fn finish(request: tiny_http::Request, (status, ctype, body): Reply) {
 }
 
 fn scan_installed(songs_dir: &Path) -> Vec<String> {
-    let mut ids = Vec::new();
+    let mut db = nautica::load_installed_db(songs_dir);
+    let mut dirty = false;
+    // migrate legacy per-chart-folder meta files into the central DB, then delete them
     if let Ok(rd) = std::fs::read_dir(songs_dir) {
         for entry in rd.flatten() {
             let meta = entry.path().join("_ksm_loader_meta.json");
             if let Ok(text) = std::fs::read_to_string(&meta) {
                 if let Ok(v) = serde_json::from_str::<Value>(&text) {
                     if let Some(id) = v.get("id").and_then(|i| i.as_str()) {
-                        ids.push(id.to_string());
+                        if !db.contains_key(id) {
+                            db.insert(id.to_string(), v);
+                        }
                     }
                 }
+                let _ = std::fs::remove_file(&meta);
+                dirty = true;
             }
         }
     }
-    ids
+    if dirty {
+        nautica::save_installed_db(songs_dir, &db);
+    }
+    db.keys().cloned().collect()
 }
 
 // ---------------------------------------------------------------- url utils

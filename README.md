@@ -11,7 +11,8 @@ No installer, no dependencies, no admin rights needed. Just `ksm-loader.exe`.
 ## Quick start
 
 1. Put `ksm-loader.exe` anywhere (e.g. next to your game).
-2. Run **`Start KSM Loader Web.bat`** — or in a terminal: `ksm-loader.exe --serve`
+2. In **Windows File Explorer**, double-click **`Start KSM Loader Web.bat`** — or in a terminal: `ksm-loader.exe --serve`
+   (code editors such as OpenCode may display the `.bat` as text instead of running it)
    - Your browser opens `http://127.0.0.1:8721`
    - Keep the console window open while using the app; close it to stop.
 3. First run: pick your **K-Shoot MANIA `songs` folder** when asked
@@ -41,6 +42,7 @@ No installer, no dependencies, no admin rights needed. Just `ksm-loader.exe`.
 
 - The web app listens on **127.0.0.1 only** — it is not reachable from other devices.
 - Song downloads go directly from ksm.dev / its CDN to your PC.
+- Installed songs are tracked in one **`_ksm_loader_installed.json`** in the songs root; individual chart folders contain no loader metadata. Old per-chart metadata is migrated and removed automatically.
 - Windows SmartScreen may warn about an unsigned exe: **More info → Run anyway**.
 - Unofficial tool; not affiliated with ksm.dev or K-Shoot MANIA.
   ksm.dev is a community service — don't hammer it.

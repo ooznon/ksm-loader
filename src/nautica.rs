@@ -377,20 +377,48 @@ pub fn install_song(song: &Song, songs_dir: &Path, force: bool) -> Result<PathBu
     println!("  downloading \"{}\" — {} ({})", song.title, song.artist, song.uploader);
     let bytes = download_zip(song)?;
     let files = extract_zip_to(&bytes, &dest)?;
-    // provenance note
-    let meta = serde_json::json!({
-        "id": song.id,
-        "title": song.title,
-        "artist": song.artist,
-        "uploader": song.uploader,
-        "uploaded_at": song.uploaded_at,
-        "source": song.url(),
-        "installed_with": "ksm-loader",
-    });
-    let _ = std::fs::write(
-        dest.join("_ksm_loader_meta.json"),
-        serde_json::to_string_pretty(&meta).unwrap_or_else(|_| "{}".into()),
-    );
+    // record the install in one central DB in the songs root; chart folders stay clean
+    record_install(songs_dir, song, &dest);
+    // remove a legacy per-folder meta file if this was a reinstall
+    let _ = std::fs::remove_file(dest.join("_ksm_loader_meta.json"));
     println!("  installed {} file(s) -> {}", files, dest.display());
     Ok(dest)
+}
+
+/// Central install DB: `<songs>/_ksm_loader_installed.json` — one JSON object
+/// mapping ksm.dev song id -> { title, artist, folder, source, ... }.
+pub fn installed_db_path(songs_dir: &Path) -> PathBuf {
+    songs_dir.join("_ksm_loader_installed.json")
+}
+
+pub fn load_installed_db(songs_dir: &Path) -> serde_json::Map<String, Value> {
+    std::fs::read_to_string(installed_db_path(songs_dir))
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
+pub fn save_installed_db(songs_dir: &Path, db: &serde_json::Map<String, Value>) {
+    let _ = std::fs::write(
+        installed_db_path(songs_dir),
+        serde_json::to_string_pretty(&Value::Object(db.clone())).unwrap_or_else(|_| "{}".into()),
+    );
+}
+
+pub fn record_install(songs_dir: &Path, song: &Song, dest: &Path) {
+    let mut db = load_installed_db(songs_dir);
+    db.insert(
+        song.id.clone(),
+        serde_json::json!({
+            "title": song.title,
+            "artist": song.artist,
+            "uploader": song.uploader,
+            "uploaded_at": song.uploaded_at,
+            "source": song.url(),
+            "folder": dest.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+            "installed_with": "ksm-loader",
+        }),
+    );
+    save_installed_db(songs_dir, &db);
 }
